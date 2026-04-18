@@ -1,18 +1,24 @@
-<!doctype html>
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Options</title>
-  <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — Highlight Bookmarks</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="container">
-    <h1>Options</h1>
-    <label for="apiKey">Claude API Key</label>
-    <input id="apiKey" type="password" placeholder="Paste your Claude API key" />
-    <div><button id="saveBtn">Save</button></div>
-    <p>Note: You can also add a local `.env` file from `.env.example` for reference.</p>
+  <div class="options-wrap">
+    <header class="options-header">
+      <button id="backBtn" class="back-btn">← Back</button>
+      <h1 class="options-title">Settings</h1>
+    </header>
+    <div class="options-body">
+      <label class="field-label" for="apiKey">Claude API Key</label>
+      <input id="apiKey" type="password" class="field-input" placeholder="sk-ant-…" />
+      <p class="field-hint">Get your key at <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>. Stored locally on your device only.</p>
+      <button id="saveBtn" class="btn-primary">Save</button>
+      <span id="saveStatus" class="save-status"></span>
+    </div>
   </div>
   <script src="options.js"></script>
 </body>

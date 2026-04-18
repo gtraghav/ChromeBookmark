@@ -1,82 +1,85 @@
-const $ = id => document.getElementById(id);
-
 function storageGet(keys) {
   return new Promise(resolve => chrome.storage.local.get(keys, resolve));
 }
-function storageSet(items) {
-  return new Promise(resolve => chrome.storage.local.set(items, resolve));
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
 }
-function executeScript(tabId, func) {
-  return new Promise((resolve, reject) => {
-    chrome.scripting.executeScript({ target: { tabId }, func }, (results) => {
-      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-      resolve(results);
+function formatDate(ts) {
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function renderBookmarks(bookmarks) {
+  const list = document.getElementById('bookmarkList');
+  const empty = document.getElementById('emptyState');
+
+  if (!bookmarks.length) {
+    empty.classList.remove('hidden');
+    list.innerHTML = '';
+    return;
+  }
+  empty.classList.add('hidden');
+
+  list.innerHTML = bookmarks.slice(-5).reverse().map(b => {
+    const tags = (b.tags || []).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+    const truncText = b.text.length > 120 ? escapeHtml(b.text.slice(0, 120)) + '…' : escapeHtml(b.text);
+    const noteVal = escapeHtml(b.note || '');
+    return `
+    <li class="bm-card" data-id="${escapeHtml(b.id)}">
+      <div class="bm-source">
+        <a href="${escapeHtml(b.url)}" target="_blank" rel="noopener" class="bm-page-title">${escapeHtml(b.pageTitle || b.url)}</a>
+        <div class="bm-meta">
+          <span class="bm-date">${formatDate(b.createdAt)}</span>
+          <button class="btn-delete" title="Delete">🗑</button>
+        </div>
+      </div>
+      <p class="bm-text">"${truncText}"</p>
+      ${tags ? `<div class="bm-tags">${tags}</div>` : ''}
+      <div class="bm-note-wrap">
+        <textarea class="bm-note" placeholder="Add a note…" rows="1">${noteVal}</textarea>
+        <button class="btn-save-note">Save</button>
+      </div>
+    </li>`;
+  }).join('');
+
+  list.querySelectorAll('.bm-note').forEach(ta => {
+    ta.addEventListener('input', () => {
+      ta.style.height = 'auto';
+      ta.style.height = ta.scrollHeight + 'px';
+    });
+  });
+
+  list.querySelectorAll('.btn-save-note').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const wrap = btn.closest('.bm-note-wrap');
+      const ta = wrap.querySelector('.bm-note');
+      const id = btn.closest('.bm-card').dataset.id;
+      chrome.runtime.sendMessage({ action: 'updateNote', id, note: ta.value }, () => {
+        btn.textContent = 'Saved!';
+        setTimeout(() => { btn.textContent = 'Save'; }, 1500);
+      });
+    });
+  });
+
+  list.querySelectorAll('.btn-delete').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Delete this highlight?')) return;
+      const card = btn.closest('.bm-card');
+      const id = card.dataset.id;
+      chrome.runtime.sendMessage({ action: 'deleteBookmark', id }, async () => {
+        const data = await storageGet(['bookmarks']);
+        renderBookmarks(data.bookmarks || []);
+      });
     });
   });
 }
-function runtimeSendMessage(msg) {
-  return new Promise(resolve => chrome.runtime.sendMessage(msg, resolve));
-}
-function escapeHtml(str) {
-  if (!str) return '';
-  return str.replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]);
-}
-
-async function renderBookmarks() {
-  const data = await storageGet(['bookmarks']);
-  const bookmarks = data.bookmarks || [];
-  const list = bookmarks.map(b => {
-    const s = b.summary ? `<p class="summary">${escapeHtml(b.summary)}</p>` : '';
-    return `<li><a href="${escapeHtml(b.url)}" target="_blank" rel="noopener">${escapeHtml(b.title)}</a><div class="meta">${new Date(b.createdAt).toLocaleString()}</div>${s}</li>`;
-  }).join('');
-  $('list').innerHTML = list;
-}
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const saveBtn = $('saveBtn');
-  const summaryBtn = $('summaryBtn');
-  const info = $('info');
-
-  const tabs = await new Promise(resolve => chrome.tabs.query({ active: true, currentWindow: true }, resolve));
-  const tab = tabs[0];
-  info.innerHTML = `<strong>${escapeHtml(tab.title)}</strong><br/><small>${escapeHtml(tab.url)}</small>`;
-
-  saveBtn.addEventListener('click', async () => {
-    info.textContent = 'Saving...';
-    const bookmark = { title: tab.title, url: tab.url, createdAt: Date.now() };
-    const data = await storageGet(['bookmarks']);
-    const bookmarks = data.bookmarks || [];
-    bookmarks.push(bookmark);
-    await storageSet({ bookmarks });
-    info.textContent = 'Saved';
-    renderBookmarks();
+  document.getElementById('optionsLink').addEventListener('click', e => {
+    e.preventDefault();
+    chrome.runtime.openOptionsPage();
   });
 
-  summaryBtn.addEventListener('click', async () => {
-    info.textContent = 'Capturing page...';
-    try {
-      const results = await executeScript(tab.id, () => {
-        const max = 20000;
-        const text = document.body ? document.body.innerText || '' : '';
-        return text.slice(0, max);
-      });
-      const pageText = (results && results[0] && results[0].result) || '';
-      info.textContent = 'Requesting summary...';
-      const resp = await runtimeSendMessage({ action: 'summarize', title: tab.title, url: tab.url, text: pageText });
-      if (resp && resp.summary) {
-        const data = await storageGet(['bookmarks']);
-        const bookmarks = data.bookmarks || [];
-        bookmarks.push({ title: tab.title, url: tab.url, createdAt: Date.now(), summary: resp.summary });
-        await storageSet({ bookmarks });
-        info.textContent = 'Saved with summary';
-        renderBookmarks();
-      } else {
-        info.textContent = resp && resp.error ? `Error: ${resp.error}` : 'Summary failed';
-      }
-    } catch (err) {
-      info.textContent = 'Error: ' + err.message;
-    }
-  });
-
-  renderBookmarks();
+  const data = await storageGet(['bookmarks']);
+  renderBookmarks(data.bookmarks || []);
 });

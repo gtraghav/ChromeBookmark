@@ -1,14 +1,21 @@
 {
   "manifest_version": 3,
-  "name": "Local Bookmark Tool (Claude)",
-  "description": "Simple local bookmark manager with optional Claude summarization.",
-  "version": "0.1.0",
+  "name": "Highlight Bookmarks",
+  "description": "Capture highlighted text with AI-generated tags and summaries.",
+  "version": "0.2.0",
   "permissions": ["storage", "scripting", "activeTab"],
   "host_permissions": ["<all_urls>"],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Save Bookmark"
+    "default_title": "Highlight Bookmarks"
   },
   "background": { "service_worker": "background.js" },
-  "options_page": "options.html"
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
 }

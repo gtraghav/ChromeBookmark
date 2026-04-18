@@ -1,21 +1,23 @@
-<!doctype html>
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Bookmark</title>
-  <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Highlight Bookmarks</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="app">
-    <h1>Bookmark</h1>
-    <div id="info"></div>
-    <div class="controls">
-      <button id="saveBtn">Save Bookmark</button>
-      <button id="summaryBtn">Save + Summarize</button>
-      <a id="optionsLink" href="options.html">Options</a>
+  <div class="popup-wrap">
+    <header class="popup-header">
+      <span class="popup-title">🔖 Highlights</span>
+      <a id="optionsLink" href="#" class="header-link">Settings</a>
+    </header>
+
+    <div id="emptyState" class="empty-state hidden">
+      <p>Select text on any page and click <strong>Save Highlight</strong> to get started.</p>
     </div>
-    <ul id="list"></ul>
+
+    <ul id="bookmarkList" class="bookmark-list"></ul>
   </div>
   <script src="popup.js"></script>
 </body>

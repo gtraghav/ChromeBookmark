@@ -2,6 +2,11 @@
 
 Simple Chrome Manifest V3 extension that saves bookmarks locally (chrome.storage.local) and can request a concise summary from the Claude API.
 
+Screenshot
+![Bookmark](Bookmark.png)
+
+Youtube link - https://youtu.be/6nmFNeRDvOc
+
 Quick start
 
 1. (Optional) Copy `.env.example` to `.env` for your reference locally.

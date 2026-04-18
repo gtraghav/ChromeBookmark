@@ -1,12 +1,15 @@
 function storageGet(keys) { return new Promise(resolve => chrome.storage.local.get(keys, resolve)); }
 function storageSet(items) { return new Promise(resolve => chrome.storage.local.set(items, resolve)); }
 
-async function callClaude(apiKey, prompt) {
-  const body = {
-    model: 'claude-haiku-4-5-20251001',
-    max_tokens: 300,
-    messages: [{ role: 'user', content: prompt }]
-  };
+async function callClaude(apiKey, text, pageTitle, url) {
+  const prompt = `Given a text highlight and its source page, return ONLY a JSON object with one field:
+- "tags": an array of exactly 1-2 short lowercase topic tags (e.g. ["machine learning", "python"])
+
+Highlight: ${text}
+Page title: ${pageTitle}
+
+Respond with ONLY the JSON object, no markdown, no explanation.`;
+
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -15,29 +18,85 @@ async function callClaude(apiKey, prompt) {
       'anthropic-version': '2023-06-01',
       'anthropic-dangerous-direct-browser-access': 'true'
     },
-    body: JSON.stringify(body)
+    body: JSON.stringify({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 150,
+      messages: [{ role: 'user', content: prompt }]
+    })
   });
+
   if (!res.ok) {
     const text = await res.text();
     throw new Error('Claude API error: ' + res.status + ' ' + text);
   }
+
   const json = await res.json();
-  return json.content && json.content[0] && json.content[0].text || JSON.stringify(json);
+  const raw = json.content && json.content[0] && json.content[0].text || '{}';
+  try {
+    const parsed = JSON.parse(raw);
+    return { tags: Array.isArray(parsed.tags) ? parsed.tags.slice(0, 2) : [] };
+  } catch {
+    return { tags: [] };
+  }
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.action === 'summarize') {
+  if (message.action === 'saveHighlight') {
     (async () => {
       try {
-        const data = await storageGet(['claudeApiKey']);
+        const data = await storageGet(['claudeApiKey', 'bookmarks']);
         const apiKey = data.claudeApiKey || null;
         if (!apiKey) {
           sendResponse({ error: 'No API key. Set it in Options.' });
           return;
         }
-        const prompt = `Please provide a concise 2-3 sentence summary for the following page. Title: ${message.title}\nURL: ${message.url}\n\nContent:\n${message.text}`;
-        const summary = await callClaude(apiKey, prompt);
-        sendResponse({ summary });
+
+        const { tags } = await callClaude(apiKey, message.text, message.pageTitle, message.url);
+
+        const bookmark = {
+          id: crypto.randomUUID(),
+          text: message.text,
+          url: message.url,
+          pageTitle: message.pageTitle,
+          tags,
+          note: '',
+          createdAt: Date.now()
+        };
+
+        const bookmarks = Array.isArray(data.bookmarks) ? data.bookmarks : [];
+        bookmarks.push(bookmark);
+        await storageSet({ bookmarks });
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({ error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.action === 'updateNote') {
+    (async () => {
+      try {
+        const data = await storageGet(['bookmarks']);
+        const bookmarks = Array.isArray(data.bookmarks) ? data.bookmarks : [];
+        const bm = bookmarks.find(b => b.id === message.id);
+        if (bm) bm.note = message.note;
+        await storageSet({ bookmarks });
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({ error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.action === 'deleteBookmark') {
+    (async () => {
+      try {
+        const data = await storageGet(['bookmarks']);
+        const bookmarks = (Array.isArray(data.bookmarks) ? data.bookmarks : []).filter(b => b.id !== message.id);
+        await storageSet({ bookmarks });
+        sendResponse({ ok: true });
       } catch (err) {
         sendResponse({ error: err.message });
       }
