@@ -10,6 +10,8 @@ Page title: ${pageTitle}
 
 Respond with ONLY the JSON object, no markdown, no explanation.`;
 
+  console.log('[Claude] Request — model: claude-haiku-4-5-20251001, highlight:', text.slice(0, 80), '...');
+
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -26,16 +28,22 @@ Respond with ONLY the JSON object, no markdown, no explanation.`;
   });
 
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error('Claude API error: ' + res.status + ' ' + text);
+    const errText = await res.text();
+    console.error('[Claude] API error:', res.status, errText);
+    throw new Error('Claude API error: ' + res.status + ' ' + errText);
   }
 
   const json = await res.json();
+  console.log('[Claude] Response — usage:', json.usage, 'stop_reason:', json.stop_reason);
   const raw = json.content && json.content[0] && json.content[0].text || '{}';
+  console.log('[Claude] Raw output:', raw);
   try {
     const parsed = JSON.parse(raw);
-    return { tags: Array.isArray(parsed.tags) ? parsed.tags.slice(0, 2) : [] };
+    const tags = Array.isArray(parsed.tags) ? parsed.tags.slice(0, 2) : [];
+    console.log('[Claude] Parsed tags:', tags);
+    return { tags };
   } catch {
+    console.warn('[Claude] Failed to parse response JSON:', raw);
     return { tags: [] };
   }
 }
